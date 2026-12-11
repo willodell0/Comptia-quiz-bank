@@ -59,8 +59,8 @@ function normaliseBank(raw){
     const o={id,type:d.type,title:d.title,intro:str(d.intro),ob:str(d.ob)};
     if(d.type==="match"){o.cols=Array.isArray(d.cols)&&d.cols.length===2?d.cols.map(String):["Item","Answer"];o.both=!!d.both;o.round=Math.max(3,Math.min(10,+d.round||6));
       o.pairs=(Array.isArray(d.pairs)?d.pairs:[]).filter(x=>Array.isArray(x)&&typeof x[0]==="string"&&typeof x[1]==="string"&&x[0].trim()&&x[1].trim()).map(x=>[x[0],x[1]]);if(o.pairs.length<3)return null}
-    if(d.type==="exhibit"){o.items=(Array.isArray(d.items)?d.items:[]).filter(x=>x&&typeof x.q==="string"&&Array.isArray(x.o)&&x.o.length>=2&&x.o.length<=6&&x.o.every(y=>typeof y==="string"&&y.trim())).map(x=>({x:str(x.x),q:x.q,o:x.o.slice(),e:str(x.e)}));if(!o.items.length)return null}
-    if(d.type==="order"){o.sets=(Array.isArray(d.sets)?d.sets:[]).filter(x=>x&&Array.isArray(x.items)&&x.items.length>=3&&x.items.length<=12&&x.items.every(y=>typeof y==="string"&&y.trim())&&new Set(x.items).size===x.items.length).map(x=>({title:str(x.title)||o.title,intro:str(x.intro),items:x.items.slice(),e:str(x.e)}));if(!o.sets.length)return null}
+    if(d.type==="exhibit"){o.items=(Array.isArray(d.items)?d.items:[]).filter(x=>x&&typeof x.q==="string"&&Array.isArray(x.o)&&x.o.length>=2&&x.o.length<=6&&x.o.every(y=>typeof y==="string"&&y.trim())).map(x=>({x:str(x.x),fig:typeof x.fig==="string"&&/^[a-z0-9:-]+$/.test(x.fig)?x.fig:"",q:x.q,o:x.o.slice(),e:str(x.e)}));if(!o.items.length)return null}
+    if(d.type==="order"){o.sets=(Array.isArray(d.sets)?d.sets:[]).filter(x=>x&&Array.isArray(x.items)&&x.items.length>=3&&x.items.length<=12&&x.items.every(y=>typeof y==="string"&&y.trim())&&new Set(x.items).size===x.items.length).map(x=>({title:str(x.title)||o.title,intro:str(x.intro),items:x.items.slice(),e:str(x.e),swatch:!!x.swatch}));if(!o.sets.length)return null}
     return o}).filter(Boolean);
   b.labsIntro=typeof raw.labsIntro==="string"?raw.labsIntro:"";
   const rg=raw.guide;b.guide=rg&&typeof rg.md==="string"&&rg.md.trim()?{title:typeof rg.title==="string"?rg.title:"Study guide",md:rg.md.slice(0,600000),
@@ -449,6 +449,7 @@ function parseGuide(md){
   g={title:"",blocks:[],subs:[]};groups.push(g);
   while(i<lines.length){const L=lines[i];
     if(/^#\s/.test(L)){flush();i++;continue}
+    {const fm=/^\s*\[\[fig:([a-z0-9:-]+)\]\]\s*$/.exec(L);if(fm){flush();target().push({t:"fig",n:fm[1]});i++;continue}}
     if(/^##\s/.test(L)){flush();g={title:L.replace(/^##\s+/,""),blocks:[],subs:[]};groups.push(g);sub=null;i++;continue}
     if(/^###\s/.test(L)){flush();sub={title:L.replace(/^###\s+/,""),blocks:[]};g.subs.push(sub);i++;continue}
     if(/^\s*\|/.test(L)){flush();const rows=[];while(i<lines.length&&/^\s*\|/.test(lines[i])){rows.push(lines[i].trim().replace(/^\||\|$/g,"").split("|").map(c=>c.trim()));i++}
@@ -459,7 +460,7 @@ function parseGuide(md){
     para.push(L.trim());i++}
   flush();
   const plain=s=>s.replace(/\*\*|`/g,"").replace(/\[([^\]]+)\]\([^)]+\)/g,"$1");
-  const btext=bs=>bs.map(b=>b.t==="p"?b.s:b.t==="table"?[b.head||[]].concat(b.rows).map(r=>r.join(" ")).join(" "):b.items.map(x=>x.s||x).join(" ")).join(" ");
+  const btext=bs=>bs.map(b=>b.t==="fig"?figTitle(b.n):b.t==="p"?b.s:b.t==="table"?[b.head||[]].concat(b.rows).map(r=>r.join(" ")).join(" "):b.items.map(x=>x.s||x).join(" ")).join(" ");
   for(const gr of groups){gr.text=plain(gr.title+" "+btext(gr.blocks)).toLowerCase();for(const s of gr.subs)s.text=plain(s.title+" "+btext(s.blocks)).toLowerCase();
     const m=/\b(?:220-)?(1201|1202)\b/.exec(gr.title);gr.prefix=m?m[1]+" ":""}
   return groups.filter(gr=>gr.title||gr.blocks.length);
@@ -494,6 +495,7 @@ function gInline(s,q){
     last=re.lastIndex}
   return out+hl(s.slice(last),q)}
 function gBlocks(bs,q){const chk=gChecks();return bs.map(b=>{
+  if(b.t==="fig"){const h=figHtml(b.n);return h?`<figure class="gfig">${h}<figcaption>${hl(figTitle(b.n),q)}</figcaption></figure>`:""}
   if(b.t==="p")return `<p>${gInline(b.s,q)}</p>`;
   if(b.t==="ol")return `<ol>${b.items.map(x=>`<li>${gInline(x,q)}</li>`).join("")}</ol>`;
   if(b.t==="ul")return `<ul class="${b.items.some(x=>x.chk)?"gchk":""}">${b.items.map(x=>x.chk?`<li><label><input type="checkbox" data-gchk="${esc(x.s)}" ${chk[x.s]?"checked":""}><span>${gInline(x.s,q)}</span></label></li>`:`<li>${gInline(x.s,q)}</li>`).join("")}</ul>`;
@@ -558,6 +560,301 @@ function wireGuide(root){
   body.addEventListener("keydown",e=>{const k=e.target.closest("[data-kw]");if(k&&(e.key==="Enter"||e.key===" ")){e.preventDefault();showKw(k.dataset.kw)}});
   renderGuideBody();
 }
+/* ---------- figures (all drawn here, no outside images) ---------- */
+const WC={orange:"#E07B24",green:"#2E8B3A",blue:"#2B6CC4",brown:"#7B4A26",white:"#F4F4F1"};
+const T568={B:["white-orange","orange","white-green","blue","white-blue","green","white-brown","brown"],A:["white-green","green","white-orange","blue","white-blue","orange","white-brown","brown"]};
+function svgf(vb,body,label,cls){return `<svg class="fig${cls?" "+cls:""}" viewBox="${vb}" role="img" aria-label="${esc(label)}" xmlns="http://www.w3.org/2000/svg">${body}</svg>`}
+function tx(x,y,s,o){o=o||{};return `<text x="${x}" y="${y}" class="f-t${o.c?" "+o.c:""}" text-anchor="${o.a||"middle"}"${o.fs?` font-size="${o.fs}"`:""}${o.w?` font-weight="${o.w}"`:""}>${esc(s)}</text>`}
+function box(x,y,w,h,o){o=o||{};return `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${o.r==null?6:o.r}" class="${o.c||"f-box"}"/>`}
+function ln(x1,y1,x2,y2,c){return `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" class="${c||"f-ln"}"/>`}
+function arrow(x1,y1,x2,y2,c){const a=Math.atan2(y2-y1,x2-x1),s=7,p=(t)=>`${(x2-s*Math.cos(a+t)).toFixed(1)},${(y2-s*Math.sin(a+t)).toFixed(1)}`;return `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" class="${c||"f-ln"}"/><polygon points="${x2},${y2} ${p(0.45)} ${p(-0.45)}" class="${(c||"f-ln")}-h"/>`}
+function wireName(n){const m=/^(white-)?(orange|green|blue|brown)$/i.exec(String(n).trim());return m?{white:!!m[1],c:WC[m[2].toLowerCase()]}:null}
+function wireV(x,y,w,h,n){const m=wireName(n);if(!m)return"";return m.white?`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="2" fill="${WC.white}" class="f-wire"/><rect x="${x+w*0.32}" y="${y}" width="${w*0.36}" height="${h}" fill="${m.c}"/>`:`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="2" fill="${m.c}" class="f-wire"/>`}
+function wireSwatch(n){const m=wireName(n);if(!m)return"";return `<svg class="sw" viewBox="0 0 44 14" aria-hidden="true"><rect x="1" y="1" width="42" height="12" rx="6" fill="${m.white?WC.white:m.c}" class="f-wire"/>${m.white?`<rect x="1" y="5" width="42" height="4" fill="${m.c}"/>`:""}</svg>`}
+/* connector faces, each drawn in a 200 x 140 box */
+const CON={
+ rj45:()=>`${box(45,35,110,62,{r:4,c:"f-clear"})}${[0,1,2,3,4,5,6,7].map(i=>`<rect x="${57+i*11}" y="40" width="6" height="22" rx="1" class="f-gold"/>`).join("")}<path d="M80 97 h40 v22 h-40z" class="f-clear"/>${tx(100,134,"Clip underneath",{c:"f-s",fs:11})}`,
+ rj11:()=>`${box(62,40,76,54,{r:4,c:"f-clear"})}${[0,1,2,3,4,5].map(i=>`<rect x="${71+i*10}" y="45" width="5" height="18" rx="1" class="${i===2||i===3?"f-gold":"f-slot"}"/>`).join("")}<path d="M88 94 h24 v18 h-24z" class="f-clear"/>${tx(100,134,"Narrower, 6 positions, 2 contacts",{c:"f-s",fs:11})}`,
+ sc:()=>`${box(62,28,76,84,{r:6,c:"f-body"})}<rect x="92" y="20" width="16" height="10" rx="2" class="f-body"/><circle cx="100" cy="70" r="16" class="f-ins"/><circle cx="100" cy="70" r="5" class="f-core"/>${tx(100,134,"Square, push-pull",{c:"f-s",fs:11})}`,
+ lc:()=>`${box(48,46,46,46,{r:5,c:"f-body"})}${box(106,46,46,46,{r:5,c:"f-body"})}<path d="M60 46 v-14 h80 v14" class="f-ln2"/><circle cx="71" cy="69" r="10" class="f-ins"/><circle cx="71" cy="69" r="3.5" class="f-core"/><circle cx="129" cy="69" r="10" class="f-ins"/><circle cx="129" cy="69" r="3.5" class="f-core"/>${tx(100,134,"Small, often in duplex pairs",{c:"f-s",fs:11})}`,
+ st:()=>`<circle cx="100" cy="68" r="40" class="f-body"/><rect x="54" y="63" width="10" height="10" rx="2" class="f-gold"/><rect x="136" y="63" width="10" height="10" rx="2" class="f-gold"/><circle cx="100" cy="68" r="20" class="f-ins"/><circle cx="100" cy="68" r="6" class="f-core"/>${tx(100,134,"Round, twist-lock bayonet",{c:"f-s",fs:11})}`,
+ mpo:()=>`${box(30,45,140,48,{r:8,c:"f-body"})}<rect x="90" y="37" width="20" height="9" rx="2" class="f-body"/>${[...Array(12)].map((_,i)=>`<circle cx="${48+i*9.5}" cy="69" r="3" class="f-core"/>`).join("")}${tx(100,134,"Many fibres in one connector",{c:"f-s",fs:11})}`,
+ ftype:()=>`<polygon points="100,22 140,45 140,91 100,114 60,91 60,45" class="f-metal"/><circle cx="100" cy="68" r="24" class="f-ins"/><circle cx="100" cy="68" r="4" class="f-core"/>${tx(100,134,"Screw-on, centre wire",{c:"f-s",fs:11})}`,
+ bnc:()=>`<circle cx="100" cy="68" r="38" class="f-metal"/><circle cx="57" cy="68" r="6" class="f-metal"/><circle cx="143" cy="68" r="6" class="f-metal"/><circle cx="100" cy="68" r="22" class="f-ins"/><circle cx="100" cy="68" r="5" class="f-core"/>${tx(100,134,"Bayonet twist-lock, coax",{c:"f-s",fs:11})}`,
+ usbc:()=>`<rect x="40" y="48" width="120" height="40" rx="20" class="f-metal"/><rect x="62" y="62" width="76" height="12" rx="3" class="f-ins"/>${[...Array(8)].map((_,i)=>`<rect x="${67+i*8.5}" y="64" width="5" height="8" rx="1" class="f-gold"/>`).join("")}${tx(100,134,"Oval, reversible",{c:"f-s",fs:11})}`,
+ usba:()=>`<rect x="40" y="40" width="120" height="54" rx="3" class="f-metal"/><rect x="50" y="48" width="100" height="18" rx="2" class="f-ins"/>${[0,1,2,3].map(i=>`<rect x="${62+i*22}" y="51" width="12" height="11" rx="1" class="f-gold"/>`).join("")}${tx(100,134,"Flat rectangle, one way up",{c:"f-s",fs:11})}`,
+ lightning:()=>`<rect x="50" y="52" width="100" height="32" rx="10" class="f-ins"/>${[...Array(8)].map((_,i)=>`<rect x="${62+i*10}" y="60" width="6" height="16" rx="2" class="f-gold"/>`).join("")}${tx(100,134,"Flat blade, older Apple devices",{c:"f-s",fs:11})}`,
+ db9:()=>`<path d="M40 40 h120 l-14 56 h-92z" class="f-metal"/><path d="M50 47 h100 l-11 42 h-78z" class="f-ins"/>${[0,1,2,3,4].map(i=>`<circle cx="${66+i*17}" cy="60" r="4" class="f-gold"/>`).join("")}${[0,1,2,3].map(i=>`<circle cx="${74+i*17}" cy="77" r="4" class="f-gold"/>`).join("")}${tx(100,134,"D-shaped, 9 pins",{c:"f-s",fs:11})}`,
+ molex:()=>`<path d="M45 52 l10 -12 h90 l10 12 v38 h-110z" class="f-white"/>${[0,1,2,3].map(i=>`<circle cx="${67+i*22}" cy="70" r="7" class="f-ins"/>`).join("")}${tx(100,134,"4 pins, chamfered corners",{c:"f-s",fs:11})}`,
+ sata:()=>`<path d="M35 58 h120 v20 h-120z M155 58 h10 v-10 h8 v30 h-18z" class="f-ins"/>${[...Array(7)].map((_,i)=>`<rect x="${44+i*15}" y="62" width="9" height="12" rx="1" class="f-gold"/>`).join("")}${tx(100,134,"Thin, L-shaped, 7 contacts",{c:"f-s",fs:11})}`,
+ hdmi:()=>`<path d="M38 46 h124 v22 l-12 18 h-100 l-12 -18z" class="f-metal"/><rect x="52" y="56" width="96" height="14" rx="2" class="f-ins"/>${[...Array(10)].map((_,i)=>`<rect x="${56+i*9.2}" y="59" width="5" height="8" rx="1" class="f-gold"/>`).join("")}${tx(100,134,"Both bottom corners cut",{c:"f-s",fs:11})}`,
+ dp:()=>`<path d="M38 46 h124 v40 h-112 l-12 -14z" class="f-metal"/><rect x="52" y="56" width="98" height="14" rx="2" class="f-ins"/>${[...Array(10)].map((_,i)=>`<rect x="${56+i*9.2}" y="59" width="5" height="8" rx="1" class="f-gold"/>`).join("")}${tx(100,134,"One corner cut",{c:"f-s",fs:11})}`,
+};
+const CONNAME={rj45:"RJ45",rj11:"RJ11",sc:"SC",lc:"LC",st:"ST",mpo:"MPO",ftype:"F-type",bnc:"BNC",usbc:"USB-C",usba:"USB-A",lightning:"Lightning",db9:"DB9 (serial)",molex:"Molex",sata:"SATA data",hdmi:"HDMI",dp:"DisplayPort"};
+function conSvg(k,named){return svgf("0 0 200 140",(CON[k]?CON[k]():"").replace(/<text[^>]*class="f-t f-s"[^>]*>[^<]*<\/text>/,named?"$&":""),named?CONNAME[k]+" connector":"A connector to identify")}
+function conGallery(keys){return `<div class="fgrid">${keys.map(k=>`<div class="fcell">${conSvg(k,true)}<b>${esc(CONNAME[k])}</b></div>`).join("")}</div>`}
+function t568Fig(){let b="";["B","A"].forEach((std,s)=>{const ox=20+s*220;b+=box(ox,20,180,60,{r:6,c:"f-clear"});
+  T568[std].forEach((w,i)=>{const x=ox+14+i*20;b+=`<rect x="${x}" y="26" width="12" height="18" rx="1" class="f-gold"/>`+wireV(x+1,46,10,84,w)+tx(x+6,146,String(i+1),{fs:11})});
+  b+=tx(ox+90,170,"T568"+std,{w:700,fs:15})});
+  return svgf("0 0 440 180",b,"T568B and T568A pin colours, pins 1 to 8")}
+const OSI=[["7","Application","Data","Where network services meet applications.","HTTP, HTTPS, DNS, SMTP, FTP, SSH","Proxies, load balancers (up to L7)","Wrong URL, app or service down"],
+ ["6","Presentation","Data","Formats, encrypts and compresses data.","TLS/SSL encryption, JPEG, ASCII","","Certificate or encoding errors"],
+ ["5","Session","Data","Starts, manages and ends sessions.","RPC, NetBIOS sessions","","Sessions dropping or timing out"],
+ ["4","Transport","Segment (TCP) or datagram (UDP)","Ports, reliability and flow control.","TCP, UDP","Firewalls filtering by port","Blocked port, wrong port"],
+ ["3","Network","Packet","IP addressing and routing between networks.","IPv4, IPv6, ICMP, OSPF, BGP","Routers, Layer 3 switches","Wrong IP, mask or gateway, missing route"],
+ ["2","Data Link","Frame","MAC addresses, switching, VLANs.","Ethernet, 802.11, ARP, STP","Switches, bridges, NICs, access points","Wrong VLAN, MAC table, STP loop"],
+ ["1","Physical","Bits","Signals on cables, fibre and radio.","Copper, fibre, Wi-Fi radio","Cables, hubs, repeaters, transceivers","Bad cable, no link light, interference"]];
+function osiHtml(){return `<div class="osi" role="list">${OSI.map(r=>`<details class="osil" role="listitem"><summary><span class="on">${r[0]}</span><b>${r[1]}</b><span class="op">${esc(r[2])}</span></summary><dl><dt>Job</dt><dd>${esc(r[3])}</dd><dt>Protocols</dt><dd>${esc(r[4])}</dd>${r[5]?`<dt>Devices</dt><dd>${esc(r[5])}</dd>`:""}<dt>Typical faults</dt><dd>${esc(r[6])}</dd></dl></details>`).join("")}</div>`}
+function encapFig(){const rows=[["Data","Application data",[["Data",110,"f-a2"]]],["Segment","Transport (4)",[["TCP/UDP hdr",86,"f-a1"],["Data",110,"f-a2"]]],["Packet","Network (3)",[["IP hdr",60,"f-a3"],["TCP/UDP hdr",86,"f-a1"],["Data",110,"f-a2"]]],["Frame","Data Link (2)",[["MAC hdr",64,"f-a4"],["IP hdr",60,"f-a3"],["TCP/UDP hdr",86,"f-a1"],["Data",110,"f-a2"],["FCS",40,"f-a4"]]]];
+  let b="";rows.forEach((r,i)=>{const y=14+i*46;b+=tx(10,y+22,r[0],{a:"start",w:700,fs:13})+tx(10,y+37,r[1],{a:"start",c:"f-s",fs:10});let x=470;for(let j=r[2].length-1;j>=0;j--){const s=r[2][j];x-=s[1];b+=box(x,y+4,s[1]-3,32,{r:4,c:s[2]})+tx(x+(s[1]-3)/2,y+24,s[0],{fs:12})}});
+  b+=tx(10,214,"Bits",{a:"start",w:700,fs:13})+tx(10,229,"Physical (1)",{a:"start",c:"f-s",fs:10})+tx(470,222,"01011010010111001011010010",{a:"end",fs:13,c:"f-mono"});
+  return svgf("0 0 480 240",b,"Encapsulation: each layer adds its own header")}
+function nodes(pts,r,c){return pts.map(p=>`<circle cx="${p[0]}" cy="${p[1]}" r="${r||9}" class="${c||"f-node"}"/>`).join("")}
+function topoFig(){let b="";const P=(cx,cy,n,R)=>[...Array(n)].map((_,i)=>[cx+R*Math.cos(-Math.PI/2+i*2*Math.PI/n),cy+R*Math.sin(-Math.PI/2+i*2*Math.PI/n)]);
+  let s=P(100,85,6,52);b+=s.map(p=>ln(100,85,p[0],p[1])).join("")+nodes(s)+`<rect x="88" y="73" width="24" height="24" rx="4" class="f-hub"/>`+tx(100,170,"Star (hub and spoke)",{w:700,fs:13});
+  let m=P(300,85,5,55);for(let i=0;i<5;i++)for(let j=i+1;j<5;j++)b+=ln(m[i][0],m[i][1],m[j][0],m[j][1]);b+=nodes(m)+tx(300,170,"Full mesh: n(n-1)/2 links",{w:700,fs:13});
+  let q=P(100,265,5,55);[[0,1],[1,2],[2,3],[3,4],[4,0],[0,2],[1,3]].forEach(([i,j])=>b+=ln(q[i][0],q[i][1],q[j][0],q[j][1]));b+=nodes(q)+tx(100,350,"Partial mesh",{w:700,fs:13});
+  b+=ln(240,265,360,265,"f-ln2")+`<rect x="222" y="250" width="34" height="30" rx="4" class="f-node"/><rect x="344" y="250" width="34" height="30" rx="4" class="f-node"/>`+tx(239,300,"Site A",{fs:11})+tx(361,300,"Site B",{fs:11})+tx(300,350,"Point-to-point",{w:700,fs:13});
+  return svgf("0 0 400 365",b,"Network topologies: star, full mesh, partial mesh and point-to-point")}
+function tierFig(){let b="";const core=[[170,40],[290,40]],dist=[[110,120],[230,120],[350,120]].slice(0,2).concat([]),D=[[140,120],[320,120]],A=[[80,200],[180,200],[280,200],[380,200]];
+  core.forEach(c=>D.forEach(d=>b+=ln(c[0],c[1],d[0],d[1])));b+=ln(core[0][0],core[0][1],core[1][0],core[1][1]);D.forEach(d=>A.forEach(a=>b+=ln(d[0],d[1],a[0],a[1],"f-ln f-thin")));
+  A.forEach(a=>[[-22],[0],[22]].forEach(([dx])=>b+=ln(a[0],a[1],a[0]+dx,a[1]+42,"f-ln f-thin")+`<rect x="${a[0]+dx-7}" y="${a[1]+40}" width="14" height="11" rx="2" class="f-node"/>`));
+  const sw=(p,c)=>`<rect x="${p[0]-28}" y="${p[1]-13}" width="56" height="26" rx="5" class="${c}"/>`;b+=core.map(p=>sw(p,"f-a3")).join("")+D.map(p=>sw(p,"f-a1")).join("")+A.map(p=>sw(p,"f-a2")).join("");
+  b+=tx(14,44,"Core",{a:"start",w:700,fs:13})+tx(14,58,"fast transport",{a:"start",c:"f-s",fs:10})+tx(14,124,"Distribution",{a:"start",w:700,fs:13})+tx(14,138,"policy, routing",{a:"start",c:"f-s",fs:10})+tx(14,262,"Access",{a:"start",w:700,fs:13})+tx(14,276,"users, PoE",{a:"start",c:"f-s",fs:10});
+  return svgf("0 0 440 290",b,"Three-tier model: core, distribution and access layers")}
+function spineFig(){let b="";const S=[[170,60],[300,60]],L=[[90,170],[190,170],[290,170],[390,170]];S.forEach(s=>L.forEach(l=>b+=ln(s[0],s[1],l[0],l[1])));
+  L.forEach(l=>[-18,0,18].forEach(dx=>b+=ln(l[0],l[1],l[0]+dx,l[1]+40,"f-ln f-thin")+`<rect x="${l[0]+dx-7}" y="${l[1]+38}" width="14" height="11" rx="2" class="f-node"/>`));
+  b+=S.map(p=>`<rect x="${p[0]-34}" y="${p[1]-14}" width="68" height="28" rx="5" class="f-a3"/>`+tx(p[0],p[1]+5,"Spine",{fs:12})).join("")+L.map(p=>`<rect x="${p[0]-30}" y="${p[1]-13}" width="60" height="26" rx="5" class="f-a1"/>`+tx(p[0],p[1]+5,"Leaf",{fs:12})).join("");
+  b+=arrow(235,4,235,40,"f-acc")+tx(245,18,"North-south: in and out of the data centre",{a:"start",fs:11,c:"f-acct"});
+  b+=arrow(90,236,385,236,"f-acc")+tx(238,254,"East-west: server to server, always leaf, spine, leaf",{fs:11,c:"f-acct"});
+  return svgf("0 0 470 262",b,"Spine and leaf: every leaf connects to every spine")}
+function subnetFig(){const v=[128,64,32,16,8,4,2,1];let b=tx(8,30,"Bit value",{a:"start",fs:11,c:"f-s"})+tx(8,66,"Mask octet",{a:"start",fs:11,c:"f-s"})+tx(8,98,"Prefix (4th octet)",{a:"start",fs:11,c:"f-s"})+tx(8,130,"Block size",{a:"start",fs:11,c:"f-s"});
+  let acc=0;v.forEach((x,i)=>{acc+=x;const X=120+i*50;b+=box(X,12,44,28,{r:4,c:"f-a1"})+tx(X+22,31,String(x),{w:700,fs:13})+tx(X+22,70,String(acc),{fs:13})+tx(X+22,102,"/"+(25+i),{fs:13,c:"f-mono"})+tx(X+22,134,String(x),{fs:13,c:"f-acct"})});
+  b+=tx(8,162,"Block size = 256 minus the mask octet.",{a:"start",fs:12,c:"f-s"})+tx(8,180,"Network IDs are multiples of the block size.",{a:"start",fs:12,c:"f-s"});
+  return svgf("0 0 520 190",b,"Subnetting cheat sheet: bit values, masks, prefixes and block sizes")}
+function seqFig(actors,msgs,label,w){w=w||440;const n=actors.length,xs=actors.map((_,i)=>n===2?[110,w-110][i]:60+i*((w-120)/(n-1))),H=60+msgs.length*44;let b="";
+  actors.forEach((a,i)=>{b+=box(xs[i]-55,8,110,30,{c:"f-a1"})+tx(xs[i],28,a,{w:700,fs:12})+ln(xs[i],38,xs[i],H,"f-ln f-dash")});
+  msgs.forEach((m,k)=>{const y=62+k*44,x1=xs[m[0]],x2=xs[m[1]];b+=arrow(x1,y,x2+(x2>x1?-2:2),y,"f-acc")+tx((x1+x2)/2,y-8,(k+1)+". "+m[2],{fs:12,w:600})+(m[3]?tx((x1+x2)/2,y+14,m[3],{fs:10,c:"f-s"}):"")});
+  return svgf(`0 0 ${w} ${H+6}`,b,label)}
+function wifiFig(){let b="";const X=c=>75+(c-1)*28,W=22/5*28/2;for(let c=1;c<=13;c++){const on=c===1||c===6||c===11;b+=`<path d="M${X(c)-W} 150 Q${X(c)} ${on?30:58} ${X(c)+W} 150" class="${on?"f-ch":"f-chm"}"/>`}
+  for(let c=1;c<=13;c++)b+=tx(X(c),168,String(c),{fs:11,w:c===1||c===6||c===11?700:400,c:c===1||c===6||c===11?"f-acct":""});
+  b+=ln(10,150,470,150)+tx(240,190,"Channels are 5 MHz apart but about 22 MHz wide,",{fs:12,c:"f-s"})+tx(240,207,"so only 1, 6 and 11 don't overlap.",{fs:12,c:"f-s"});
+  return svgf("0 0 480 214",b,"2.4 GHz Wi-Fi channels: only 1, 6 and 11 do not overlap")}
+function aisleFig(){let b=`<rect x="40" y="0" width="340" height="56" class="f-hot"/><rect x="40" y="90" width="340" height="80" class="f-cold"/><rect x="40" y="204" width="340" height="56" class="f-hot"/>`;
+  [56,170].forEach(y=>{b+=`<rect x="40" y="${y}" width="340" height="34" rx="3" class="f-rack"/>`;for(let i=1;i<6;i++)b+=ln(40+i*57,y,40+i*57,y+34,"f-ln f-thin")});
+  [80,150,220,290,350].forEach(x=>{b+=arrow(x,118,x,93,"f-cold-a")+arrow(x,146,x,167,"f-cold-a")+arrow(x,58,x,34,"f-hot-a")+arrow(x,202,x,226,"f-hot-a")});
+  b+=tx(210,18,"Hot aisle: exhaust out of the backs",{fs:12,w:600})+tx(210,136,"Cold aisle: equipment fronts face here",{fs:12,w:600})+tx(210,252,"Hot aisle: exhaust out of the backs",{fs:12,w:600});
+  return svgf("0 0 420 262",b,"Hot and cold aisles seen from above")}
+function stepsFig(steps,loop,label){const h=34,g=12;let b="";steps.forEach((s,i)=>{const y=6+i*(h+g);b+=box(40,y,330,h,{c:i===steps.length-1?"f-a3":"f-a1"})+`<circle cx="22" cy="${y+h/2}" r="12" class="f-num"/>`+tx(22,y+h/2+4,String(i+1),{fs:12,w:700,c:"f-numt"})+tx(205,y+h/2+4,s,{fs:12});if(i<steps.length-1)b+=arrow(205,y+h,205,y+h+g-1)});
+  if(loop){const[a,c]=loop,ya=6+a*(h+g)+h/2,yc=6+c*(h+g)+h/2;b+=`<path d="M370 ${ya} h22 V${yc} h-20" class="f-acc" fill="none"/>`+arrow(388,yc,372,yc,"f-acc")+tx(400,(ya+yc)/2-6,"Not confirmed?",{a:"start",fs:11,c:"f-acct",w:600})+tx(400,(ya+yc)/2+8,"New theory",{a:"start",fs:11,c:"f-acct"})+tx(400,(ya+yc)/2+22,"or escalate",{a:"start",fs:11,c:"f-acct"})}
+  return svgf(`0 0 490 ${steps.length*(h+g)+6}`,b,label)}
+function laserFig(){const st=["Processing","Charging","Exposing","Developing","Transferring","Fusing","Cleaning"],cx=240,cy=165,R=135;let b=`<circle cx="${cx}" cy="${cy}" r="${R}" class="f-ring"/>`;
+  st.forEach((s,i)=>{const a=-Math.PI/2+i*2*Math.PI/7,x=cx+R*Math.cos(a),y=cy+R*Math.sin(a);b+=box(x-52,y-15,104,30,{c:"f-a1"})+tx(x,y+5,(i+1)+". "+s,{fs:12,w:600})});
+  b+=tx(cx,cy-24,"Laser printing",{fs:14,w:700})+tx(cx,cy-8,"Please Charge Every Device",{fs:11,c:"f-s"})+tx(cx,cy+6,"To Fully Charge",{fs:11,c:"f-s"});return svgf("0 0 480 330",b,"The seven steps of the laser printing process")}
+function raidFig(){let b="";const disk=(x,y,blocks,lab)=>{b+=box(x,y,62,96,{r:8,c:"f-disk"});blocks.forEach((t,i)=>{b+=box(x+7,y+8+i*21,48,17,{r:3,c:t.endsWith("p")?"f-a3":"f-a1"})+tx(x+31,y+21+i*21,t,{fs:11,c:"f-mono"})});b+=tx(x+31,y+112,lab,{fs:10,c:"f-s"})};
+  const P=(x,y,title,sub,ds)=>{b+=tx(x,y,title,{a:"start",w:700,fs:13})+tx(x,y+15,sub,{a:"start",fs:10,c:"f-s"});ds.forEach((d,i)=>disk(x+i*70,y+24,d,"Disk "+(i+1)))};
+  P(10,16,"RAID 0: striping","Fast, no fault tolerance, 2+ drives",[["A1","A3","A5","A7"],["A2","A4","A6","A8"]]);
+  P(290,16,"RAID 1: mirroring","Exact copy, 2 drives",[["A1","A2","A3","A4"],["A1","A2","A3","A4"]]);
+  P(10,182,"RAID 5: striping with parity","Survives 1 failure, 3+ drives",[["A1","B1","Cp","D1"],["A2","Bp","C1","D2"],["Ap","B2","C2","Dp"]]);
+  P(290,182,"RAID 10: mirrored pairs, striped","Fast and resilient, 4+ drives",[["A1","A3","A5","A7"],["A1","A3","A5","A7"],["A2","A4","A6","A8"],["A2","A4","A6","A8"]]);
+  return svgf("0 0 580 336",b,"RAID 0, 1, 5 and 10 compared")}
+const MOBO={io:[12,18,40,120,"Rear I/O ports"],cpu8:[64,12,34,16,"8-pin CPU power"],cpu:[110,50,92,92,"CPU socket"],ram:[226,30,46,150,"RAM (DIMM) slots"],atx24:[288,70,22,96,"24-pin ATX power"],m2:[78,168,130,14,"M.2 slot"],pcie16:[40,200,200,16,"PCIe x16 slot"],pcie1:[40,236,70,12,"PCIe x1 slot"],chipset:[210,232,50,50,"Chipset"],cmos:[140,268,22,22,"CMOS battery"],sata:[286,240,22,64,"SATA ports"],front:[120,320,90,12,"Front panel header"]};
+function moboFig(hl,labels){let b=`<rect x="6" y="6" width="310" height="336" rx="6" class="f-pcb"/>`;
+  for(const k in MOBO){const [x,y,w,h]=MOBO[k],on=k===hl;let c=on?"f-hl":"f-part";
+    if(k==="cmos")b+=`<circle cx="${x+w/2}" cy="${y+h/2}" r="${w/2}" class="${c}"/>`;
+    else if(k==="ram")for(let i=0;i<4;i++)b+=`<rect x="${x+i*12}" y="${y}" width="8" height="${h}" rx="2" class="${c}"/>`;
+    else if(k==="sata")for(let i=0;i<4;i++)b+=`<rect x="${x}" y="${y+i*16}" width="${w}" height="11" rx="2" class="${c}"/>`;
+    else b+=`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="3" class="${c}"/>`;
+    if(k==="cpu")b+=`<rect x="${x+16}" y="${y+16}" width="${w-32}" height="${h-32}" rx="2" class="f-pcb2"/>`;}
+  if(labels){const pt=k=>{const [x,y,w,h]=MOBO[k];return [k==="ram"?x+42:k==="sata"?x+w:x+w/2,k==="sata"?y+6:y+h/2]};Object.keys(MOBO).sort((p,q)=>pt(p)[1]-pt(q)[1]).forEach((k,i)=>{const n=MOBO[k][4],ly=20+i*28,[px,py]=pt(k);b+=`<circle cx="${px}" cy="${py}" r="2.5" class="f-hub"/>`+`<polyline points="${px},${py} 326,${ly-4} 334,${ly-4}" class="f-ln f-thin" fill="none"/>`+tx(338,ly,n,{a:"start",fs:11})})}
+  return svgf(labels?"0 0 470 348":"0 0 322 348",b,labels?"A motherboard layout with each part labelled":"A motherboard with one part highlighted")}
+function dnsFig(){return seqFig(["PC","Resolver","Root","TLD (.com)","Authoritative"],[[0,1,"www.example.com?"],[1,2,"Where is .com?"],[2,1,"Ask the .com servers"],[1,3,"Where is example.com?"],[3,1,"Ask its name servers"],[1,4,"www.example.com?"],[4,1,"A record: 203.0.113.10"],[1,0,"Answer (and cache it)"]],"A DNS lookup step by step",600)}
+/* ---------- more figures ---------- */
+function dev(x,y,w,h,label,c,sub){return box(x,y,w,h,{r:5,c:c||"f-a2"})+tx(x+w/2,y+h/2+(sub?-2:4),label,{fs:11,w:600})+(sub?tx(x+w/2,y+h/2+11,sub,{fs:9,c:"f-s"}):"")}
+function cloud(x,y,label){return `<ellipse cx="${x}" cy="${y}" rx="44" ry="24" class="f-box"/>`+tx(x,y+4,label,{fs:11,w:600})}
+function applianceFig(){let b=cloud(50,60,"Internet");
+  b+=ln(94,60,118,60)+dev(118,44,70,32,"Router")+ln(188,60,212,60)+dev(212,40,90,40,"Firewall","f-a3","NGFW / IPS inline")+ln(302,60,330,60)+dev(330,44,80,32,"Core switch","f-a1");
+  b+=ln(257,80,257,120)+box(180,120,160,92,{r:8,c:"f-zone"})+tx(260,136,"Screened subnet (DMZ)",{fs:10,w:600})+dev(205,146,110,26,"Load balancer","f-a1")+ln(230,172,230,182)+ln(290,172,290,182)+dev(200,182,56,24,"Web 1")+dev(264,182,56,24,"Web 2");
+  b+=ln(370,76,370,104)+dev(330,104,80,28,"Proxy","f-a2")+ln(410,60,440,60)+dev(440,44,70,32,"Users")+`<line x1="410" y1="70" x2="440" y2="150" class="f-ln f-dash"/>`+dev(420,150,90,32,"IDS","f-a4","on a mirror port");
+  b+=ln(370,132,370,226)+dev(330,226,80,28,"WLC","f-a2")+tx(370,268,"controls lightweight APs",{fs:9,c:"f-s"});
+  return svgf("0 0 520 276",b,"Where common network appliances sit")}
+function vpcFig(){let b=box(150,14,300,236,{r:10,c:"f-zone"})+tx(300,32,"Cloud provider: VPC 10.0.0.0/16",{fs:11,w:700});
+  b+=box(166,46,268,82,{r:8,c:"f-a1"})+tx(300,62,"Public subnet 10.0.1.0/24",{fs:10,w:600})+dev(180,74,100,30,"Web server")+dev(300,74,118,30,"NAT gateway")+tx(300,120,"Route table: 0.0.0.0/0 to the internet gateway",{fs:9,c:"f-s"});
+  b+=box(166,140,268,82,{r:8,c:"f-a2"})+tx(300,156,"Private subnet 10.0.2.0/24",{fs:10,w:600})+dev(180,168,100,30,"Database")+tx(360,186,"Out via the NAT",{fs:9,c:"f-s"})+tx(360,198,"gateway only",{fs:9,c:"f-s"})+tx(300,216,"Not reachable from the internet",{fs:9,c:"f-s"});
+  b+=dev(466,70,90,32,"Internet gw","f-a3")+ln(434,86,466,86)+cloud(510,160,"Internet")+ln(510,102,510,136);
+  b+=dev(6,110,110,40,"Office","f-a2","on-premises")+`<path d="M116 122 C140 122 140 100 166 100" class="f-acc" fill="none"/>`+tx(136,92,"VPN",{fs:10,c:"f-acct",w:600})+`<path d="M116 140 C140 140 140 180 166 180" class="f-ln2" fill="none"/>`+tx(110,200,"Direct Connect",{fs:10,w:600})+tx(110,212,"(private link)",{fs:9,c:"f-s"});
+  return svgf("0 0 560 260",b,"A VPC with public and private subnets, connected to an office")}
+function cloudModelsFig(){const L=["Applications","Data","Runtime","Operating system","Virtualisation","Servers","Storage","Networking"],C=[["On-premises",8],["IaaS",4],["PaaS",2],["SaaS",0]];let b="";
+  C.forEach(([n,you],i)=>{const x=110+i*112;b+=tx(x+50,18,n,{fs:12,w:700});L.forEach((l,j)=>{const mine=j<you;b+=box(x,28+j*28,100,24,{r:4,c:mine?"f-a1":"f-a3"})+tx(x+50,44+j*28,l,{fs:10})})});
+  b+=box(6,40,12,12,{r:2,c:"f-a1"})+tx(22,50,"You manage",{a:"start",fs:10})+box(6,62,12,12,{r:2,c:"f-a3"})+tx(22,72,"Provider manages",{a:"start",fs:10});
+  b+=tx(330,270,"With SaaS you still manage your users, settings and how your data is used.",{fs:10,c:"f-s"});
+  return svgf("0 0 560 280",b,"Who manages what in IaaS, PaaS and SaaS")}
+function castsFig(){let b="";const P=(ox,title,sub,mode)=>{b+=tx(ox+90,16,title,{fs:12,w:700})+tx(ox+90,30,sub,{fs:9,c:"f-s"});const S=[ox+90,58],T=[[ox+20,140],[ox+65,150],[ox+115,150],[ox+160,140]];b+=`<rect x="${S[0]-16}" y="${S[1]-12}" width="32" height="24" rx="4" class="f-hub"/>`;
+  T.forEach((t,i)=>{const on=mode==="uni"?i===1:mode==="multi"?(i===1||i===3):mode==="broad"?true:i===0;b+=(on?arrow(S[0],S[1]+12,t[0],t[1]-11,"f-acc"):"")+`<circle cx="${t[0]}" cy="${t[1]}" r="10" class="${on?"f-a1":"f-node"}"/>`});
+  if(mode==="any")b+=tx(ox+20,170,"nearest",{fs:9,c:"f-acct"})+tx(ox+140,170,"same address",{fs:9,c:"f-s"});if(mode==="multi")b+=tx(ox+90,175,"only hosts that joined",{fs:9,c:"f-s"})};
+  P(0,"Unicast","one to one","uni");P(190,"Multicast","one to a group","multi");P(380,"Broadcast","one to everyone on the subnet","broad");P(570,"Anycast","to the nearest of several","any");
+  return svgf("0 0 760 182",b,"Unicast, multicast, broadcast and anycast")}
+function fibreFig(){let b=tx(10,20,"Single-mode",{a:"start",fs:13,w:700})+tx(10,34,"Tiny core (about 9 µm), one light path, laser. Many kilometres.",{a:"start",fs:10,c:"f-s"});
+  b+=`<rect x="10" y="44" width="420" height="34" rx="17" class="f-a2"/><rect x="10" y="57" width="420" height="8" class="f-core2"/>`+arrow(16,61,424,61,"f-acc");
+  b+=tx(10,110,"Multimode",{a:"start",fs:13,w:700})+tx(10,124,"Wider core (50 or 62.5 µm), many light paths bounce and spread. Hundreds of metres.",{a:"start",fs:10,c:"f-s"});
+  b+=`<rect x="10" y="134" width="420" height="44" rx="22" class="f-a2"/><rect x="10" y="142" width="420" height="28" class="f-core2"/><polyline points="16,156 70,144 130,168 190,144 250,168 310,144 370,168 424,156" class="f-acc" fill="none"/><polyline points="16,156 100,168 190,144 280,168 370,144 424,156" class="f-acc2" fill="none"/>`;
+  return svgf("0 0 440 190",b,"Single-mode and multimode fibre compared")}
+function ipv6Fig(){const g=["2001","0db8","85a3","0000","0000","8a2e","0370","7334"];let b="";g.forEach((x,i)=>{const X=10+i*62;b+=box(X,30,56,30,{r:4,c:i<4?"f-a1":"f-a3"})+tx(X+28,50,x,{fs:13,c:"f-mono"})});
+  b+=`<path d="M12 70 v8 h242 v-8" class="f-ln" fill="none"/><path d="M258 70 v8 h242 v-8" class="f-ln" fill="none"/>`+tx(133,96,"Network prefix: first 64 bits",{fs:11,w:600})+tx(379,96,"Interface ID: last 64 bits",{fs:11,w:600});
+  b+=tx(10,18,"128 bits, 8 groups of 4 hex digits",{a:"start",fs:11,c:"f-s"})+tx(10,126,"Shortened: 2001:db8:85a3::8a2e:370:7334",{a:"start",fs:12,c:"f-mono"})+tx(10,144,"Drop leading zeros in each group, and replace one run of all-zero groups with ::",{a:"start",fs:10,c:"f-s"});
+  return svgf("0 0 510 152",b,"The parts of an IPv6 address and how to shorten it")}
+function patFig(){let b=dev(6,30,120,30,"192.168.1.10","f-a2")+dev(6,80,120,30,"192.168.1.11","f-a2")+ln(126,45,170,70)+ln(126,95,170,80)+dev(170,58,90,36,"Router","f-a1","203.0.113.5")+ln(260,76,300,76)+dev(300,60,120,32,"Web server","f-a2")+tx(360,106,"198.51.100.20:443",{fs:9,c:"f-s"});
+  b+=tx(6,138,"PAT translation table",{a:"start",fs:12,w:700});const R=[["Inside address:port","Outside address:port"],["192.168.1.10:51000","203.0.113.5:1024"],["192.168.1.11:51000","203.0.113.5:1025"]];
+  R.forEach((r,i)=>{b+=box(6,146+i*26,200,24,{r:3,c:i?"f-a2":"f-a1"})+tx(106,162+i*26,r[0],{fs:10,c:i?"f-mono":""})+box(212,146+i*26,200,24,{r:3,c:i?"f-a3":"f-a1"})+tx(312,162+i*26,r[1],{fs:10,c:i?"f-mono":""})});
+  b+=tx(6,240,"Many inside hosts share one public IP. The router tells replies apart by port.",{a:"start",fs:10,c:"f-s"});
+  return svgf("0 0 430 250",b,"Port address translation")}
+function vlanFig(){let b=dev(170,8,120,32,"Router","f-a1","G0/0.10 and G0/0.20");
+  b+=ln(230,40,230,70,"f-ln2")+tx(240,60,"Trunk (802.1Q tags)",{a:"start",fs:10,c:"f-acct"})+dev(170,70,120,30,"Switch A","f-a2")+ln(290,85,350,85,"f-ln2")+tx(320,78,"Trunk",{fs:10,c:"f-acct"})+dev(350,70,110,30,"Switch B","f-a2");
+  const pc=(x,v)=>`<rect x="${x-26}" y="150" width="52" height="26" rx="4" class="${v===10?"f-v10":"f-v20"}"/>`+tx(x,167,"VLAN "+v,{fs:10,w:600});
+  [[120,10],[190,20],[260,10]].forEach(([x,v])=>b+=ln(230,100,x,150,v===10?"f-l10":"f-l20")+pc(x,v));[[370,20],[440,10]].forEach(([x,v])=>b+=ln(405,100,x,150,v===10?"f-l10":"f-l20")+pc(x,v));
+  b+=tx(10,200,"Access ports carry one VLAN untagged. Trunks carry many VLANs, tagged.",{a:"start",fs:10,c:"f-s"})+tx(10,214,"The router's subinterfaces route traffic between the VLANs.",{a:"start",fs:10,c:"f-s"});
+  return svgf("0 0 520 222",b,"VLANs, trunks and router-on-a-stick")}
+function stpFig(){let b="";const A=[230,40],B=[100,180],C=[360,180];b+=ln(A[0],A[1],B[0],B[1],"f-ln2")+ln(A[0],A[1],C[0],C[1],"f-ln2")+ln(B[0],B[1],C[0],C[1],"f-ln2 f-dash2");
+  b+=dev(A[0]-60,A[1]-18,120,36,"Switch A","f-a3","root bridge")+dev(B[0]-55,B[1]-16,110,32,"Switch B","f-a2")+dev(C[0]-55,C[1]-16,110,32,"Switch C","f-a2");
+  const tag=(x,y,t,c)=>`<rect x="${x-14}" y="${y-9}" width="28" height="18" rx="4" class="${c}"/>`+tx(x,y+4,t,{fs:9,w:700});
+  b+=tag(190,72,"DP","f-a1")+tag(270,72,"DP","f-a1")+tag(130,150,"RP","f-a1")+tag(330,150,"RP","f-a1")+tag(168,192,"DP","f-a1")+tag(292,192,"X","f-blk");
+  b+=tx(230,226,"DP designated port, RP root port, X blocked (alternate) port stops the loop",{fs:10,c:"f-s"});
+  return svgf("0 0 460 236",b,"Spanning tree blocking one port to break a loop")}
+function antennaFig(){let b=tx(110,16,"Omnidirectional",{fs:12,w:700})+`<circle cx="110" cy="100" r="70" class="f-cov"/><circle cx="110" cy="100" r="40" class="f-cov"/>`+`<rect x="102" y="92" width="16" height="16" rx="3" class="f-hub"/>`+tx(110,190,"Covers all around, for rooms and offices",{fs:10,c:"f-s"});
+  b+=tx(370,16,"Directional (Yagi, parabolic)",{fs:12,w:700})+`<path d="M250 100 Q370 40 480 82 Q500 100 480 118 Q370 160 250 100z" class="f-cov"/><rect x="242" y="92" width="16" height="16" rx="3" class="f-hub"/>`+tx(370,190,"Narrow and long, for links between buildings",{fs:10,c:"f-s"});
+  return svgf("0 0 500 200",b,"Omnidirectional and directional antenna coverage")}
+function rpoFig(){let b=ln(20,80,520,80,"f-ln2");const m=(x,t)=>`<circle cx="${x}" cy="80" r="7" class="f-hub"/>`+tx(x,62,t,{fs:11,w:600});
+  b+=m(110,"Last good backup")+`<polygon points="300,68 312,80 300,92 288,80" class="f-blk"/>`+tx(300,62,"Disaster",{fs:11,w:600})+m(470,"Systems back up");
+  b+=`<path d="M110 104 v10 h190 v-10" class="f-acc" fill="none"/>`+tx(205,132,"RPO: how much data you can lose",{fs:11,c:"f-acct",w:600})+tx(205,146,"(how often you must back up)",{fs:10,c:"f-s"});
+  b+=`<path d="M300 104 v10 h170 v-10" class="f-ln" fill="none"/>`+tx(385,132,"RTO: how long you can be down",{fs:11,w:600})+tx(385,146,"(how fast you must recover)",{fs:10,c:"f-s"});
+  return svgf("0 0 540 156",b,"RPO and RTO on a timeline")}
+function drSitesFig(){const S=[["Cold site","Space, power, network only","Days to weeks","£"],["Warm site","Kit ready, data not live","Hours to days","££"],["Hot site","Running copy, kept in sync","Minutes","£££"]];let b="";
+  S.forEach((s,i)=>{const x=10+i*175;b+=box(x,30,165,110,{r:8,c:["f-a2","f-a4","f-a3"][i]})+tx(x+82,52,s[0],{fs:13,w:700})+tx(x+82,76,s[1],{fs:9.5})+tx(x+82,104,"Recovery: "+s[2],{fs:10,w:600})+tx(x+82,126,"Cost: "+s[3],{fs:10})});
+  b+=arrow(10,160,530,160,"f-acc")+tx(270,178,"Faster recovery, higher cost",{fs:10,c:"f-acct"});
+  return svgf("0 0 540 186",b,"Cold, warm and hot disaster recovery sites")}
+function vpnFig(){let b=tx(10,16,"Site-to-site",{a:"start",fs:12,w:700})+dev(10,28,90,30,"Office A","f-a2")+dev(330,28,90,30,"Office B","f-a2")+`<rect x="100" y="36" width="230" height="14" rx="7" class="f-tun"/>`+tx(215,47,"IPsec tunnel between routers",{fs:9});
+  b+=tx(10,90,"Client-to-site: split tunnel",{a:"start",fs:12,w:700})+dev(10,102,80,30,"Laptop","f-a1")+`<rect x="90" y="106" width="150" height="10" rx="5" class="f-tun"/>`+dev(240,98,90,26,"Company","f-a2")+`<path d="M90 126 C150 140 220 140 292 140" class="f-ln" fill="none"/>`+tx(298,144,"Web: direct",{a:"start",fs:10,c:"f-s"});
+  b+=tx(10,180,"Client-to-site: full tunnel",{a:"start",fs:12,w:700})+dev(10,192,80,30,"Laptop","f-a1")+`<rect x="90" y="198" width="150" height="16" rx="8" class="f-tun"/>`+dev(240,192,90,30,"Company","f-a2")+ln(330,207,360,207)+tx(366,211,"Web, via company",{a:"start",fs:10,c:"f-s"});
+  return svgf("0 0 470 232",b,"Site-to-site and client-to-site VPNs, split and full tunnel")}
+function ciaFig(){let b=`<polygon points="90,24 168,164 12,164" class="f-a1"/>`+tx(90,120,"CIA",{fs:18,w:700});
+  const v=(x,y,l)=>`<circle cx="${x}" cy="${y}" r="13" class="f-hub"/>`+tx(x,y+5,l,{fs:12,w:700,c:"f-inv"});b+=v(90,24,"C")+v(168,164,"I")+v(12,164,"A");
+  const R=[["C","Confidentiality","Only the right people can see it.","Encryption, access control, permissions"],["I","Integrity","It hasn't been changed.","Hashing, digital signatures, checksums"],["A","Availability","It's there when it's needed.","Redundancy, backups, DDoS protection"]];
+  R.forEach((r,k)=>{const y=6+k*60;b+=box(200,y,330,54,{r:6,c:"f-a2"})+tx(212,y+18,r[1],{a:"start",fs:12,w:700})+tx(212,y+33,r[2],{a:"start",fs:10})+tx(212,y+47,r[3],{a:"start",fs:9.5,c:"f-s"})});
+  return svgf("0 0 540 190",b,"The CIA triad")}
+function onpathFig(){let b=tx(10,16,"Normal",{a:"start",fs:12,w:700})+dev(10,26,80,30,"PC","f-a2")+arrow(90,41,300,41)+dev(300,26,100,30,"Gateway","f-a2");
+  b+=tx(10,90,"On-path attack (ARP poisoning)",{a:"start",fs:12,w:700})+dev(10,100,80,30,"PC","f-a2")+dev(300,100,100,30,"Gateway","f-a2")+dev(150,160,100,30,"Attacker","f-blk2");
+  b+=arrow(90,122,160,160,"f-acc")+arrow(240,160,310,130,"f-acc")+`<line x1="90" y1="115" x2="300" y2="115" class="f-ln f-dash"/>`;
+  b+=tx(210,212,"Fake ARP replies tell the PC the gateway's IP is at the attacker's MAC,",{fs:10,c:"f-s"})+tx(210,226,"so its traffic passes through the attacker first.",{fs:10,c:"f-s"});
+  return svgf("0 0 420 234",b,"An on-path attack using ARP poisoning")}
+function dot1xFig(){return seqFig(["Supplicant (laptop)","Authenticator (switch/AP)","Auth server (RADIUS)"],[[0,1,"EAP start","Port only allows authentication traffic"],[1,0,"Who are you?"],[0,1,"Credentials or certificate"],[1,2,"Passes them to RADIUS"],[2,1,"Access-Accept","or Access-Reject"],[1,0,"Port opens"]],"802.1X roles and steps",560)}
+function aclFig(){const R=[["1","permit tcp any host 10.1.1.5 eq 443","HTTPS to web server"],["2","deny ip 10.2.0.0 0.0.255.255 any","Block guest network"],["3","permit udp any any eq 53","DNS lookups"],["","deny any (implicit)","Hidden last rule"]];let b=tx(10,16,"Rules are checked top down. The first match wins and the rest are skipped.",{a:"start",fs:11,w:600});
+  R.forEach((r,i)=>{const y=28+i*42;b+=box(40,y,300,32,{r:5,c:i===3?"f-a4":"f-a2"})+tx(52,y+20,(r[0]?r[0]+". ":"")+r[1],{a:"start",fs:10.5,c:"f-mono"})+tx(352,y+20,r[2],{a:"start",fs:10,c:"f-s"});if(i<3)b+=arrow(190,y+32,190,y+42)});
+  return svgf("0 0 480 200",b,"How an access control list is processed")}
+function jitterFig(){let b=tx(10,16,"Sent: evenly spaced",{a:"start",fs:11,w:600});[0,1,2,3,4,5].forEach(i=>b+=box(20+i*70,24,40,20,{r:3,c:"f-a1"}));
+  b+=tx(10,74,"Received: delayed (latency), uneven (jitter), one missing (packet loss)",{a:"start",fs:11,w:600});[[60,1],[118,1],[210,1],[0,0],[330,1],[440,1]].forEach(([x,ok],i)=>{if(ok)b+=box(20+x,82,40,20,{r:3,c:"f-a1"});else b+=`<rect x="284" y="82" width="40" height="20" rx="3" class="f-ln f-dash" fill="none"/>`+tx(304,96,"lost",{fs:9.5,c:"f-acct"})});
+  b+=ln(20,112,500,112)+tx(260,130,"Voice and video need low latency, low jitter and almost no loss. QoS helps.",{fs:10,c:"f-s"});
+  return svgf("0 0 520 138",b,"Latency, jitter and packet loss")}
+function soHoFig(){let b=cloud(50,50,"Internet")+ln(94,50,120,50)+dev(120,34,100,32,"Modem or ONT","f-a2")+ln(220,50,246,50)+dev(246,30,120,40,"Router","f-a1","NAT, DHCP, firewall");
+  b+=ln(306,70,306,100)+dev(256,100,100,30,"Switch","f-a2")+ln(366,50,400,50)+dev(400,34,110,32,"Access point","f-a2");
+  [[226,160],[286,160],[346,160]].forEach(([x,y])=>b+=ln(306,130,x+20,y)+dev(x,y,40,24,"PC"));[[410,110],[470,110]].forEach(([x,y])=>b+=`<path d="M455 66 L${x+20} ${y}" class="f-ln f-dash"/>`+dev(x,y,46,24,"Phone"));
+  b+=tx(260,210,"Many home routers combine the router, switch and access point in one box.",{fs:10,c:"f-s"});
+  return svgf("0 0 520 218",b,"A typical small office or home network")}
+function netTypesFig(){const N=[["WAN","Countries and the internet",250,"f-a2"],["MAN","A city",190,"f-a4"],["LAN","One building or site",130,"f-a1"],["PAN","Around one person, Bluetooth",70,"f-a3"]];let b="";
+  N.forEach(([n,d,r,c])=>{b+=`<path d="M${260-r} 260 A${r} ${r} 0 0 1 ${260+r} 260 Z" class="${c}"/>`+tx(260,260-r+22,n,{fs:13,w:700})+tx(260,260-r+36,d,{fs:9.5})});
+  b+=tx(260,280,"Also: WLAN (wireless LAN) and SAN (storage area network)",{fs:10,c:"f-s"});
+  return svgf("0 0 520 288",b,"PAN, LAN, MAN and WAN by size")}
+function ramFig(){let b=tx(10,16,"DIMM (desktop)",{a:"start",fs:12,w:700})+`<rect x="10" y="24" width="420" height="58" rx="3" class="f-pcbm"/>`+[...Array(8)].map((_,i)=>`<rect x="${26+i*50}" y="32" width="34" height="26" rx="2" class="f-chip"/>`).join("")+`<rect x="10" y="74" width="420" height="8" class="f-goldb"/><rect x="236" y="72" width="8" height="12" class="f-notch"/>`+tx(440,58,"DDR4 and DDR5: 288 pins",{a:"start",fs:10})+tx(440,72,"notch in a different place,",{a:"start",fs:10,c:"f-s"})+tx(440,86,"so they won't swap",{a:"start",fs:10,c:"f-s"});
+  b+=tx(10,112,"SO-DIMM (laptop)",{a:"start",fs:12,w:700})+`<rect x="10" y="120" width="220" height="52" rx="3" class="f-pcbm"/>`+[...Array(4)].map((_,i)=>`<rect x="${22+i*52}" y="128" width="36" height="24" rx="2" class="f-chip"/>`).join("")+`<rect x="10" y="164" width="220" height="8" class="f-goldb"/><rect x="88" y="162" width="7" height="12" class="f-notch"/>`+tx(240,148,"DDR3 204, DDR4 260,",{a:"start",fs:10})+tx(240,162,"DDR5 262 pins",{a:"start",fs:10});
+  b+=tx(10,200,"Dual channel: fit matching pairs in the same-coloured slots (often A2 and B2 first, check the manual).",{a:"start",fs:10,c:"f-s"});
+  return svgf("0 0 600 210",b,"DIMM and SO-DIMM memory modules")}
+function psuFig(){const W=[["#E8C21A","12 V","CPU (via the board's regulators), graphics, fans"],["#D7261E","5 V","USB, older drives and some logic"],["#E8811A","3.3 V","Some logic, M.2 and PCIe slots"],["#222","Ground","Return path"]];let b=tx(10,16,"Wire colours and rails",{a:"start",fs:12,w:700});
+  W.forEach((w,i)=>{const y=26+i*26;b+=`<rect x="10" y="${y}" width="60" height="12" rx="6" fill="${w[0]}" stroke="#555"/>`+tx(80,y+10,w[1],{a:"start",fs:11,w:700})+tx(140,y+10,w[2],{a:"start",fs:10,c:"f-s"})});
+  const C=[["24-pin ATX","Motherboard main power"],["4+4 or 8-pin EPS","CPU power"],["6+2-pin PCIe","Graphics cards"],["15-pin SATA","SATA drives"],["4-pin Molex","Older drives and fans"]];b+=tx(10,148,"Connectors",{a:"start",fs:12,w:700});
+  C.forEach((c,i)=>{const x=10+(i%3)*190,y=158+Math.floor(i/3)*44;b+=box(x,y,180,38,{r:5,c:"f-a2"})+tx(x+90,y+16,c[0],{fs:11,w:700})+tx(x+90,y+30,c[1],{fs:9.5,c:"f-s"})});
+  return svgf("0 0 580 250",b,"Power supply voltages and connectors")}
+function hyperFig(){const col=(x,title,layers)=>{let s=tx(x+80,16,title,{fs:12,w:700});layers.forEach((l,i)=>{const y=210-(i+1)*34;if(Array.isArray(l)){l.forEach((v,k)=>s+=box(x+k*(160/l.length),y,160/l.length-4,30,{r:4,c:"f-a3"})+tx(x+k*(160/l.length)+(160/l.length-4)/2,y+19,v,{fs:9.5}))}else s+=box(x,y,160,30,{r:4,c:i===0?"f-a2":"f-a1"})+tx(x+80,y+19,l,{fs:10.5})});return s};
+  let b=col(10,"Type 1 (bare metal)",["Hardware","Hypervisor (ESXi, Hyper-V)",["VM","VM","VM"]])+col(190,"Type 2 (hosted)",["Hardware","Host OS (Windows)","Hypervisor app (VirtualBox)",["VM","VM"]])+col(370,"Containers",["Hardware","Host OS (shared kernel)","Container engine (Docker)",["App","App","App"]]);
+  return svgf("0 0 540 216",b,"Type 1 and Type 2 hypervisors compared with containers")}
+function ntfsShareFig(){let b=tx(10,16,"Over the network: both apply, and the most restrictive wins",{a:"start",fs:12,w:700});
+  b+=dev(10,28,150,40,"Share: Read","f-a2","set on the share")+tx(176,52,"+",{fs:16,w:700})+dev(192,28,150,40,"NTFS: Modify","f-a2","set on the folder")+tx(358,52,"=",{fs:16,w:700})+dev(374,28,140,40,"Read","f-a1","effective access");
+  b+=tx(10,100,"Signed in at the PC itself: only NTFS applies",{a:"start",fs:12,w:700})+dev(10,112,150,40,"NTFS: Modify","f-a2")+tx(176,136,"=",{fs:16,w:700})+dev(192,112,150,40,"Modify","f-a1","effective access");
+  b+=tx(10,178,"Copying, or moving to a different volume, takes the new folder's permissions.",{a:"start",fs:10,c:"f-s"})+tx(10,192,"Moving within the same NTFS volume keeps the original permissions.",{a:"start",fs:10,c:"f-s"});
+  return svgf("0 0 530 200",b,"How share and NTFS permissions combine")}
+function mfaFig(){const F=[["Something you know","Password, PIN"],["Something you have","Phone app, smart card, security key"],["Something you are","Fingerprint, face"],["Somewhere you are","Location, network"]];let b="";
+  F.forEach((f,i)=>{const x=10+(i%2)*260,y=10+Math.floor(i/2)*62;b+=box(x,y,250,52,{r:8,c:i===3?"f-a2":"f-a1"})+tx(x+125,y+22,f[0],{fs:12,w:700})+tx(x+125,y+40,f[1],{fs:10})});
+  b+=tx(265,148,"MFA means two or more different types. A password plus a PIN is still one type.",{fs:10,c:"f-s"});
+  return svgf("0 0 530 156",b,"The authentication factors used in MFA")}
+function backupFig(){const D=["Sun","Mon","Tue","Wed","Thu"];let b="";D.forEach((d,i)=>b+=tx(150+i*76,16,d,{fs:11,w:700}));
+  const row=(y,name,cells,note)=>{b+=tx(10,y+18,name,{a:"start",fs:11,w:700});cells.forEach((c,i)=>{if(!c)return;b+=box(116+i*76,y+2,68,26,{r:4,c:c[1]})+tx(150+i*76,y+19,c[0],{fs:9.5})});b+=tx(10,y+44,note,{a:"start",fs:9.5,c:"f-s"})};
+  row(24,"Incremental",[["Full","f-a3"],["Mon only","f-a1"],["Tue only","f-a1"],["Wed only","f-a1"],["Thu only","f-a1"]],"Changes since the last backup of any kind. Fast, but a restore needs Full + every one since.");
+  row(84,"Differential",[["Full","f-a3"],["Since Sun","f-a4"],["Since Sun","f-a4"],["Since Sun","f-a4"],["Since Sun","f-a4"]],"Changes since the last full backup. Grows each day, but restoring needs only Full + the latest one.");
+  b+=tx(10,160,"Full backups are slowest but restore in one step. Keep 3 copies, on 2 types of media, 1 off site.",{a:"start",fs:9.5,c:"f-s"});
+  return svgf("0 0 520 168",b,"Incremental and differential backups over a week")}
+function mbrGptFig(){let b=tx(10,16,"MBR (older, legacy BIOS)",{a:"start",fs:12,w:700})+box(10,24,40,30,{r:3,c:"f-a4"})+tx(30,43,"MBR",{fs:9});["Primary 1","Primary 2","Primary 3","Extended"].forEach((p,i)=>b+=box(54+i*110,24,106,30,{r:3,c:"f-a2"})+tx(107+i*110,43,p,{fs:10}));
+  b+=tx(10,72,"Up to 4 primary partitions (or 3 plus an extended one holding logical drives). 2 TB disk limit.",{a:"start",fs:9.5,c:"f-s"});
+  b+=tx(10,104,"GPT (modern, UEFI)",{a:"start",fs:12,w:700})+box(10,112,40,30,{r:3,c:"f-a4"})+tx(30,131,"GPT",{fs:9});[...Array(6)].forEach((_,i)=>b+=box(54+i*62,112,58,30,{r:3,c:"f-a1"})+tx(83+i*62,131,"Part "+(i+1),{fs:10}));b+=tx(436,131,"...",{fs:14})+box(450,112,40,30,{r:3,c:"f-a4"})+tx(470,131,"Copy",{fs:9});
+  b+=tx(10,160,"Up to 128 partitions in Windows, huge disks, and a backup copy of the table at the end of the disk.",{a:"start",fs:9.5,c:"f-s"});
+  return svgf("0 0 500 168",b,"MBR and GPT partition styles compared")}
+const FIGS={
+ appliances:{t:"Where common network appliances sit.",h:applianceFig},
+ vpc:{t:"A VPC with public and private subnets, connected to an office.",h:vpcFig},
+ cloudmodels:{t:"Who manages what in each cloud service model.",h:cloudModelsFig},
+ casts:{t:"Traffic types: who receives the traffic.",h:castsFig},
+ fibre:{t:"Single-mode and multimode fibre.",h:fibreFig},
+ ipv6:{t:"The parts of an IPv6 address.",h:ipv6Fig},
+ pat:{t:"Port address translation (PAT, or NAT overload).",h:patFig},
+ vlan:{t:"VLANs, trunks and router-on-a-stick.",h:vlanFig},
+ stp:{t:"Spanning tree blocks one port to stop a loop.",h:stpFig},
+ antenna:{t:"Antenna coverage, seen from above.",h:antennaFig},
+ snmp:{t:"SNMP polling and traps.",h:()=>seqFig(["SNMP manager","Agent (switch)"],[[0,1,"Get request","UDP 161: what's your interface traffic?"],[1,0,"Response","The value from the MIB"],[1,0,"Trap","UDP 162: interface Gi0/1 went down"]],"SNMP polling and traps")},
+ rpo:{t:"RPO and RTO on a timeline.",h:rpoFig},
+ drsites:{t:"Disaster recovery sites compared.",h:drSitesFig},
+ vpn:{t:"VPN types, and split versus full tunnel.",h:vpnFig},
+ cia:{t:"The CIA triad.",h:ciaFig},
+ onpath:{t:"An on-path attack using ARP poisoning.",h:onpathFig},
+ dot1x:{t:"802.1X: the three roles and how a port opens.",h:dot1xFig},
+ acl:{t:"How an access control list is processed.",h:aclFig},
+ jitter:{t:"Latency, jitter and packet loss.",h:jitterFig},
+ change:{t:"A typical change management process.",h:()=>stepsFig(["Submit a change request: purpose, scope, timing","Risk analysis and a rollback plan","Test in a sandbox and peer review","Approval from the change advisory board","Implement in the maintenance window","Verify, and get end-user acceptance","Document the change"],null,"A typical change management process")},
+ soho:{t:"A typical small office or home network.",h:soHoFig},
+ nettypes:{t:"Network types by size.",h:netTypesFig},
+ ram:{t:"Desktop and laptop memory modules.",h:ramFig},
+ psu:{t:"Power supply rails and connectors.",h:psuFig},
+ hypervisor:{t:"Type 1 and Type 2 hypervisors, and containers.",h:hyperFig},
+ ntfsshare:{t:"How share and NTFS permissions combine.",h:ntfsShareFig},
+ mfa:{t:"Authentication factors.",h:mfaFig},
+ backups:{t:"Incremental and differential backups over a week.",h:backupFig},
+ mbrgpt:{t:"MBR and GPT partition styles.",h:mbrGptFig},
+ malware:{t:"The seven-step malware removal process.",h:()=>stepsFig(["Investigate and verify malware symptoms","Quarantine the infected system","Disable System Restore (Windows Home)","Remediate: update anti-malware, scan and remove","Schedule scans and run updates","Enable System Restore, create a restore point","Educate the end user"],null,"The seven-step malware removal process")},
+ osi:{t:"The OSI model. Tap a layer to see what happens there.",h:osiHtml},
+ encap:{t:"Encapsulation: each layer wraps the one above in its own header.",h:encapFig},
+ topo:{t:"Common topologies.",h:topoFig},
+ tier:{t:"The three-tier hierarchical model.",h:tierFig},
+ spine:{t:"Spine and leaf, with north-south and east-west traffic.",h:spineFig},
+ subnet:{t:"Subnetting cheat sheet for the last octet.",h:subnetFig},
+ tcp:{t:"The TCP three-way handshake.",h:()=>seqFig(["Client","Server"],[[0,1,"SYN","Can we talk?"],[1,0,"SYN-ACK","Yes, can we?"],[0,1,"ACK","Yes. Data can now flow"]],"The TCP three-way handshake")},
+ dora:{t:"Getting a DHCP lease (DORA).",h:()=>seqFig(["Client","DHCP server"],[[0,1,"Discover","Broadcast: is there a DHCP server?"],[1,0,"Offer","Here's an address you can have"],[0,1,"Request","Broadcast: I'll take that one"],[1,0,"Acknowledge","It's yours for the lease time"]],"Getting a DHCP lease: Discover, Offer, Request, Acknowledge")},
+ dns:{t:"How a DNS lookup works.",h:dnsFig},
+ wifi:{t:"2.4 GHz channel overlap.",h:wifiFig},
+ t568:{t:"T568B and T568A. With the clip underneath, the gold contacts facing up and the cable pointing towards you, pin 1 is on the left.",h:t568Fig},
+ "con-net":{t:"Network connectors.",h:()=>conGallery(["rj45","rj11","lc","sc","st","mpo","ftype","bnc"])},
+ "con-aplus":{t:"Connectors to recognise for A+.",h:()=>conGallery(["rj45","rj11","usba","usbc","lightning","hdmi","dp","db9","molex","sata","ftype","lc","sc","st"])},
+ aisle:{t:"Hot and cold aisles in a server room, from above.",h:aisleFig},
+ trouble7:{t:"The Network+ troubleshooting methodology.",h:()=>stepsFig(["Identify the problem","Establish a theory of probable cause","Test the theory to determine the cause","Plan of action, and identify potential effects","Implement the solution or escalate","Verify full functionality, add preventive measures","Document findings, actions, outcomes, lessons"],[2,1],"The seven troubleshooting steps")},
+ trouble6:{t:"The A+ troubleshooting methodology.",h:()=>stepsFig(["Identify the problem","Establish a theory of probable cause","Test the theory to determine the cause","Plan of action, then implement the solution","Verify full functionality, add preventive measures","Document findings, actions, outcomes, lessons"],[2,1],"The six troubleshooting steps")},
+ laser:{t:"The laser printing process.",h:laserFig},
+ raid:{t:"How the main RAID levels store data.",h:raidFig},
+ mobo:{t:"Typical motherboard layout (simplified).",h:()=>moboFig(null,true)},
+};
+function figHtml(spec){const [n,a]=String(spec).split(":");if(n==="con"&&CON[a])return conSvg(a,false);if(n==="mobo"&&a&&MOBO[a])return moboFig(a,false);const f=FIGS[n];return f?f.h():""}
+function figTitle(spec){const f=FIGS[String(spec).split(":")[0]];return f?f.t:""}
+/* subnetting in binary, for drill feedback */
+function binFig(ip,pre){const m=maskN(pre),idx=Math.min(3,Math.floor(pre/8)),split=pre%8!==0;
+  const oct=(v,o)=>(v>>>(24-8*o))&255;
+  const cell=(v,o)=>{const d=oct(v,o);if(split&&o===idx){const bits=d.toString(2).padStart(8,"0");return `<span class="boct bint"><span class="bdec">${d}</span><span class="bbits">${bits.split("").map((c,i)=>`<i class="${o*8+i<pre?"bn":"bh"}">${c}</i>`).join("")}</span></span>`}
+    return `<span class="boct ${o*8<pre?"bn":"bh"}"><span class="bdec">${d}</span></span>`};
+  const row=(lab,v)=>`<div class="brow"><span class="bl">${lab}</span>${[0,1,2,3].map(o=>cell(v,o)).join("")}</div>`;
+  return `<div class="bin" aria-label="The address and mask, with the split octet in binary">${row("Address",ip)}${row("Mask /"+pre,m)}${row("Network",(ip&m)>>>0)}</div><p class="muted small binkey"><i class="bkey bn"></i> network part <i class="bkey bh"></i> host part.${split?` The octet where the mask splits is shown in binary: the network ID keeps the network bits and sets the host bits to 0.`:""}</p>`}
 /* ---------- read aloud ---------- */
 const TTS=typeof window!=="undefined"&&"speechSynthesis" in window&&typeof SpeechSynthesisUtterance!=="undefined";
 let TT=null;
@@ -568,6 +865,7 @@ function ttsVoice(){const vs=ttsVoices(),p=ttsPrefs();return vs.find(v=>v.name==
 function sayPlain(s){return String(s).replace(/\*\*|`/g,"").replace(/\[([^\]]+)\]\([^)]+\)/g,"$1").replace(/\s+/g," ").trim()}
 function sayFix(s){return s.replace(/(\d)-(\d)/g,"$1 $2").replace(/\be\.g\./gi,"for example").replace(/\bi\.e\./gi,"that is").replace(/ · /g,", ")}
 function blocksSay(bs){const out=[];for(const b of bs){
+  if(b.t==="fig")continue;
   if(b.t==="p")out.push(sayPlain(b.s));
   else if(b.t==="ul"||b.t==="ol")b.items.forEach((x,i)=>{const t=sayPlain(x.s!=null?x.s:x);out.push(b.t==="ol"?`${i+1}. ${t}`:t)});
   else if(b.t==="table")for(const r of b.rows)out.push(r.map((c,i)=>{const h=b.head&&b.head[i]?sayPlain(b.head[i]):"",v=sayPlain(c);return !v?"":h&&i>0?`${h}: ${v}`:v}).filter(Boolean).join(". "))}
@@ -637,7 +935,7 @@ function subnetCard(){
     return{t:"fields",prompt:`Break down <b class="mono">${n2ip(ip)}/${pre}</b>`,fields:[
       {k:"net",label:"Network ID",type:"ip",ans:n2ip(net)},{k:"first",label:"First usable host",type:"ip",ans:n2ip(net+1)},
       {k:"last",label:"Last usable host",type:"ip",ans:n2ip(bc-1)},{k:"bc",label:"Broadcast",type:"ip",ans:n2ip(bc)},
-      {k:"hosts",label:"Usable hosts",type:"int",ans:String(Math.pow(2,32-pre)-2)}],why:subnetWhy(ip,pre)}}
+      {k:"hosts",label:"Usable hosts",type:"int",ans:String(Math.pow(2,32-pre)-2)}],why:subnetWhy(ip,pre),bin:[ip,pre]}}
   if(kind==="hosts"){
     const pre=rnd(lo,30),cap=Math.pow(2,32-pre)-2,low=Math.max(2,Math.pow(2,31-pre)-1),need=rnd(low,cap);
     return{t:"fields",prompt:`A subnet needs <b>${need.toLocaleString("en-GB")}</b> usable host addresses. What is the smallest subnet that fits?`,fields:[
@@ -649,7 +947,7 @@ function subnetCard(){
     const same=Math.random()<.5,bnet=same?net:(Math.random()<.5&&net>=size?net-size:net+size)>>>0;let b;
     do{b=(bnet+rnd(1,size-2))>>>0}while(b===a);
     const yes=((b&m)>>>0)===net;
-    return{t:"choice",prompt:`Are <b class="mono">${n2ip(a)}/${pre}</b> and <b class="mono">${n2ip(b)}/${pre}</b> on the same subnet?`,opts:["Yes, same subnet","No, different subnets"],ans:yes?0:1,
+    return{t:"choice",prompt:`Are <b class="mono">${n2ip(a)}/${pre}</b> and <b class="mono">${n2ip(b)}/${pre}</b> on the same subnet?`,opts:["Yes, same subnet","No, different subnets"],ans:yes?0:1,bin:[a,pre],
       why:`${n2ip(a)} is in ${n2ip(net)}/${pre} and ${n2ip(b)} is in ${n2ip((b&m)>>>0)}/${pre}. ${subnetWhy(a,pre).split(". ").slice(0,2).join(". ")}.`}}
   const pre=rnd(hard?8:24,30);
   if(Math.random()<.5)return{t:"fields",prompt:`Write <b class="mono">/${pre}</b> as a dotted decimal subnet mask.`,fields:[{k:"mask",label:"Subnet mask",type:"ip",ans:n2ip(maskN(pre))}],
@@ -659,8 +957,8 @@ function subnetCard(){
 }
 function drillCards(d){
   if(d.type==="subnet"){const c=[];for(let i=0;i<10;i++)c.push(subnetCard());return c}
-  if(d.type==="exhibit")return shuffle(d.items).slice(0,10).map(x=>{const ord=shuffle(x.o.map((_,i)=>i));return{t:"choice",x:x.x,prompt:esc(x.q),opts:ord.map(i=>x.o[i]),ans:ord.indexOf(0),why:x.e}});
-  if(d.type==="order")return shuffle(d.sets).map(s=>{let cur;do{cur=shuffle(s.items.map((_,i)=>i))}while(cur.every((v,i)=>v===i));return{t:"order",prompt:esc(s.title),intro:s.intro,items:s.items,cur,why:s.e}});
+  if(d.type==="exhibit")return shuffle(d.items).slice(0,10).map(x=>{const ord=shuffle(x.o.map((_,i)=>i));return{t:"choice",x:x.x,fig:x.fig,prompt:esc(x.q),opts:ord.map(i=>x.o[i]),ans:ord.indexOf(0),why:x.e}});
+  if(d.type==="order")return shuffle(d.sets).map(s=>{let cur;do{cur=shuffle(s.items.map((_,i)=>i))}while(cur.every((v,i)=>v===i));return{t:"order",prompt:esc(s.title),intro:s.intro,items:s.items,cur,why:s.e,swatch:s.swatch}});
   const pairs=shuffle(d.pairs),out=[];
   for(let i=0;i<pairs.length;i+=d.round){let grp=pairs.slice(i,i+d.round);if(grp.length<3&&out.length){out[out.length-1].grp=out[out.length-1].grp.concat(grp);continue}out.push({grp})}
   return out.map(o=>{const rev=d.both&&Math.random()<.5,A=rev?1:0,Bk=rev?0:1;
@@ -696,12 +994,12 @@ function renderDrill(){
   const d=P.d,k=P.cards[P.i],n=P.cards.length;
   let body="";
   if(k.t==="fields")body=`<p class="qtext">${k.prompt}</p><div class="dfields">${k.fields.map((f,i)=>{const r=P.res&&P.res[i];return `<label class="dfield ${r==null?"":r?"right":"wrong"}"><span>${esc(f.label)}</span><input data-f="${i}" inputmode="decimal" autocomplete="off" autocapitalize="off" spellcheck="false" value="${esc(P.val[i]||"")}" ${P.checked?"disabled":""}>${r===false?`<em>Answer: ${esc(f.type==="prefix"?"/"+f.ans:f.ans)}</em>`:""}</label>`}).join("")}</div>`;
-  if(k.t==="choice")body=`${k.x?`<pre class="exhibit" tabindex="0" aria-label="Exhibit">${esc(k.x)}</pre><p class="muted small swipe">Swipe the output sideways to see all of it.</p>`:""}<p class="qtext">${k.prompt}</p><div class="opts">${k.opts.map((o,i)=>{let c="";if(P.checked){if(i===k.ans)c="right";else if(i===P.pick)c="wrong"}return `<button class="opt ${c}" data-pick="${i}" aria-pressed="${P.pick===i}" ${P.checked?"disabled":""}><span class="k">${LETTERS[i]}</span><span>${esc(o)}</span></button>`}).join("")}</div>`;
+  if(k.t==="choice")body=`${k.fig?`<div class="dfig">${figHtml(k.fig)}</div>`:""}${k.x?`<pre class="exhibit" tabindex="0" aria-label="Exhibit">${esc(k.x)}</pre><p class="muted small swipe">Swipe the output sideways to see all of it.</p>`:""}<p class="qtext">${k.prompt}</p><div class="opts">${k.opts.map((o,i)=>{let c="";if(P.checked){if(i===k.ans)c="right";else if(i===P.pick)c="wrong"}return `<button class="opt ${c}" data-pick="${i}" aria-pressed="${P.pick===i}" ${P.checked?"disabled":""}><span class="k">${LETTERS[i]}</span><span>${esc(o)}</span></button>`}).join("")}</div>`;
   if(k.t==="match")body=`<p class="qtext">Match each ${esc(k.cols[0].toLowerCase())} to its ${esc(k.cols[1].toLowerCase())}.</p><div class="mrows">${k.rows.map((r,i)=>{const res=P.res&&P.res[i];return `<div class="mrow ${res==null?"":res?"right":"wrong"}"><span class="mp">${esc(r.p)}</span><select data-m="${i}" aria-label="${esc(k.cols[1])} for ${esc(r.p)}" ${P.checked?"disabled":""}><option value="">Choose</option>${k.opts.map(o=>`<option ${P.sel[i]===o?"selected":""}>${esc(o)}</option>`).join("")}</select>${res===false?`<em>Answer: ${esc(r.ok.join(" or "))}</em>`:""}</div>`}).join("")}</div>`;
-  if(k.t==="order")body=`<p class="qtext">${k.prompt}</p>${k.intro?`<p class="muted small">${esc(k.intro)}</p>`:""}<ol class="olist">${k.cur.map((ix,pos)=>{const res=P.res&&P.res[pos];return `<li class="${res==null?"":res?"right":"wrong"}"><span class="ot">${esc(k.items[ix])}${res===false?`<em>Should be step ${ix+1}</em>`:""}</span>${P.checked?"":`<span class="mv"><button data-up="${pos}" aria-label="Move up" ${pos===0?"disabled":""}>&#9650;</button><button data-down="${pos}" aria-label="Move down" ${pos===k.cur.length-1?"disabled":""}>&#9660;</button></span>`}</li>`}).join("")}</ol>`;
+  if(k.t==="order")body=`<p class="qtext">${k.prompt}</p>${k.intro?`<p class="muted small">${esc(k.intro)}</p>`:""}<ol class="olist">${k.cur.map((ix,pos)=>{const res=P.res&&P.res[pos];return `<li class="${res==null?"":res?"right":"wrong"}"><span class="ot">${k.swatch?`<span class="swl">${wireSwatch(k.items[ix])}${esc(k.items[ix])}</span>`:esc(k.items[ix])}${res===false?`<em>Should be step ${ix+1}</em>`:""}</span>${P.checked?"":`<span class="mv"><button data-up="${pos}" aria-label="Move up" ${pos===0?"disabled":""}>&#9650;</button><button data-down="${pos}" aria-label="Move down" ${pos===k.cur.length-1?"disabled":""}>&#9660;</button></span>`}</li>`}).join("")}</ol>`;
   let fb="";
   if(P.checked){const ok=P.res.every(Boolean);const part=k.t==="match"?`${P.res.filter(Boolean).length} of ${P.res.length} right. `:"";
-    fb=`<div class="feedback ${ok?"ok":"bad"}"><b>${ok?"Correct":"Not quite"}</b><p>${part}${k.t==="order"&&!ok?"The right order is: "+k.items.map((x,i)=>`${i+1}. ${esc(x)}`).join(" "):""}${k.why?(k.t==="order"&&!ok?" ":"")+esc(k.why):""}</p></div>`}
+    fb=`<div class="feedback ${ok?"ok":"bad"}"><b>${ok?"Correct":"Not quite"}</b><p>${part}${k.t==="order"&&!ok?"The right order is: "+k.items.map((x,i)=>`${i+1}. ${esc(x)}`).join(" "):""}${k.why?(k.t==="order"&&!ok?" ":"")+esc(k.why):""}</p>${k.bin?binFig(k.bin[0],k.bin[1]):""}</div>`}
   app.innerHTML=`
   <div class="qtop"><h2>${esc(d.title)}</h2><span class="count">${P.i+1} of ${n} · ${P.c} of ${P.n} right</span></div>
   <div class="progress" aria-hidden="true"><i style="width:${100*P.i/n}%"></i></div>

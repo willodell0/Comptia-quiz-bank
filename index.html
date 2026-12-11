@@ -438,6 +438,105 @@ mark{background:var(--warn-soft);color:inherit;border-radius:3px;padding:0 1px}
 .ksrc a{color:var(--accent)}
 .kacts{display:flex;gap:14px;margin-top:6px}
 .kacts .lnk,.empty .lnk{border:0;background:none;padding:0;color:var(--accent);font:inherit;font-size:.88rem;font-weight:600;cursor:pointer;text-decoration:underline;text-underline-offset:2px}
+
+
+.fig .f-zone{fill:var(--sunk);stroke:var(--muted);stroke-width:1.2;stroke-dasharray:5 4}
+.fig .f-core2{fill:var(--accent-soft)}
+.fig .f-acc2{stroke:var(--warn);stroke-width:1.6;fill:none;opacity:.8}
+.fig .f-v10{fill:#DBEAFE;stroke:#2B6CC4;stroke-width:1.5}
+.fig .f-v20{fill:#DCFCE7;stroke:#2E8B3A;stroke-width:1.5}
+.fig .f-l10{stroke:#2B6CC4;stroke-width:2}
+.fig .f-l20{stroke:#2E8B3A;stroke-width:2}
+.fig .f-blk{fill:var(--bad-soft);stroke:var(--bad);stroke-width:1.5}
+.fig .f-blk2{fill:var(--bad-soft);stroke:var(--bad);stroke-width:1.5}
+.fig .f-dash2{stroke-dasharray:6 5}
+.fig .f-cov{fill:var(--accent-soft);stroke:var(--accent);stroke-width:1.2;fill-opacity:.7}
+.fig .f-tun{fill:var(--accent-soft);stroke:var(--accent);stroke-width:1.5}
+.fig .f-pcbm{fill:#2F5D3A;stroke:#1E3D26;stroke-width:1.5}
+.fig .f-chip{fill:#1F2328}
+.fig .f-goldb{fill:#C9A227}
+.fig .f-notch{fill:var(--bg)}
+/* figures */
+.fig{display:block;width:100%;height:auto;max-width:640px;margin:0 auto}
+.fig .f-t{fill:var(--ink);font-family:var(--f-body);font-size:12px}
+.fig .f-s{fill:var(--muted)}
+.fig .f-mono{font-family:var(--f-mono)}
+.fig .f-acct{fill:var(--accent)}
+.fig .f-numt{fill:var(--accent-ink)}
+.fig .f-box{fill:var(--surface);stroke:var(--line);stroke-width:1.5}
+.fig .f-a1{fill:var(--accent-soft);stroke:var(--accent);stroke-width:1.2}
+.fig .f-a2{fill:var(--sunk);stroke:var(--muted);stroke-width:1.2}
+.fig .f-a3{fill:var(--ok-soft);stroke:var(--ok);stroke-width:1.2}
+.fig .f-a4{fill:var(--warn-soft);stroke:var(--warn);stroke-width:1.2}
+.fig .f-ln{stroke:var(--muted);stroke-width:1.6;fill:none}
+.fig .f-ln-h{fill:var(--muted)}
+.fig .f-thin{stroke-width:1;opacity:.7}
+.fig .f-dash{stroke-dasharray:4 4}
+.fig .f-ln2{stroke:var(--ink);stroke-width:3;fill:none}
+.fig .f-acc{stroke:var(--accent);stroke-width:2;fill:none}
+.fig .f-acc-h{fill:var(--accent)}
+.fig .f-node{fill:var(--surface);stroke:var(--ink);stroke-width:1.6}
+.fig .f-hub{fill:var(--accent);stroke:var(--accent)}
+.fig .f-inv{fill:#fff}
+.fig .f-num{fill:var(--accent)}
+.fig .f-clear{fill:var(--sunk);stroke:var(--ink);stroke-width:2;fill-opacity:.55}
+.fig .f-gold{fill:#C9A227;stroke:#8C6E12;stroke-width:.8}
+.fig .f-slot{fill:none;stroke:var(--muted);stroke-width:.8}
+.fig .f-body{fill:var(--sunk);stroke:var(--ink);stroke-width:2}
+.fig .f-metal{fill:#B9C0C8;stroke:var(--ink);stroke-width:2}
+.fig .f-white{fill:#F1EFE8;stroke:var(--ink);stroke-width:2}
+.fig .f-ins{fill:#2B2F36;stroke:var(--ink);stroke-width:1}
+.fig .f-core{fill:#F5F5F2;stroke:#2B2F36;stroke-width:1}
+.fig .f-wire{stroke:#555;stroke-width:.8}
+.fig .f-ch{fill:none;stroke:var(--accent);stroke-width:2.4}
+.fig .f-chm{fill:none;stroke:var(--muted);stroke-width:1;opacity:.6}
+.fig .f-rack{fill:var(--ink);opacity:.85}
+.fig .f-cold{fill:#2B6CC4;opacity:.16}
+.fig .f-hot{fill:#C2410C;opacity:.16}
+.fig .f-cold-a{stroke:#2B6CC4;stroke-width:2}
+.fig .f-cold-a-h{fill:#2B6CC4}
+.fig .f-hot-a{stroke:#C2410C;stroke-width:2}
+.fig .f-hot-a-h{fill:#C2410C}
+.fig .f-ring{fill:none;stroke:var(--line);stroke-width:3;stroke-dasharray:6 6}
+.fig .f-disk{fill:var(--surface);stroke:var(--ink);stroke-width:1.5}
+.fig .f-pcb{fill:#2F5D3A;stroke:#1E3D26;stroke-width:2}
+.fig .f-pcb2{fill:#1E3D26}
+.fig .f-part{fill:#CBD5CF;stroke:#1E3D26;stroke-width:1}
+.fig .f-hl{fill:var(--accent);stroke:#fff;stroke-width:2.5}
+.gfig{margin:12px 0 16px;padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--bg)}
+.gfig figcaption{margin-top:8px;font-size:.85rem;color:var(--muted);text-align:center}
+.dfig{border:1px solid var(--line);border-radius:10px;background:var(--bg);padding:10px}
+.dfig .fig{max-width:420px}
+.fgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:10px}
+.fcell{display:grid;gap:2px;text-align:center;font-size:.9rem}
+.fcell .fig{max-width:180px}
+.sw{width:34px;height:12px;flex:none}
+.sw .f-wire{stroke:#777;stroke-width:1}
+.swl{display:inline-flex;align-items:center;gap:8px}
+.osi{display:grid;gap:6px}
+.osil{border:1px solid var(--line);border-radius:8px;background:var(--surface)}
+.osil summary{display:grid;grid-template-columns:2rem 1fr auto;gap:10px;align-items:center;padding:9px 12px;cursor:pointer;list-style:none}
+.osil summary::-webkit-details-marker{display:none}
+.osil .on{width:1.8rem;height:1.8rem;display:grid;place-items:center;border-radius:6px;background:var(--accent);color:var(--accent-ink);font-weight:700;font-family:var(--f-mono)}
+.osil .op{font-size:.85rem;color:var(--muted);text-align:right}
+.osil[open]{border-color:var(--accent)}
+.osil dl{display:grid;grid-template-columns:7.5rem 1fr;gap:4px 10px;margin:0;padding:0 12px 12px 54px;font-size:.92rem}
+.osil dt{font-weight:600;color:var(--muted)}
+.osil dd{margin:0}
+@media (max-width:520px){.osil dl{grid-template-columns:1fr;padding-left:12px}.osil dt{margin-top:4px}}
+.bin{margin-top:12px;display:grid;gap:6px;overflow-x:auto;color:var(--ink)}
+.brow{display:flex;gap:6px;align-items:flex-end;min-width:max-content}
+.bl{width:5.2rem;font-size:.8rem;font-weight:600;color:var(--muted);flex:none}
+.binkey{margin:6px 0 0}
+@media (max-width:520px){.brow{flex-wrap:wrap;min-width:0;gap:4px}.bl{width:100%}.boct{min-width:2.3rem;padding:2px 4px}}
+.boct{display:grid;gap:2px;align-content:end;text-align:center;padding:3px 6px;border-radius:6px;border:1.5px solid transparent;min-width:2.6rem}
+.boct.bint{border-color:var(--accent);background:var(--surface)}
+.bdec{font-family:var(--f-mono);font-size:.8rem;font-weight:600}
+.bbits{display:flex;gap:1px}
+.bbits i,.bkey{font-style:normal;font-family:var(--f-mono);font-size:.72rem;width:.9rem;text-align:center;border-radius:3px;padding:1px 0}
+.bn{background:var(--accent-soft);color:var(--ink)}
+.bh{background:var(--sunk);color:var(--muted)}
+.bkey{display:inline-block;width:.8rem;height:.8rem;vertical-align:middle;margin:0 3px}
 </style>
 </head>
 <body>
